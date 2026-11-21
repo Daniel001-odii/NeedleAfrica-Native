@@ -62,7 +62,7 @@ export function StoreUpdateModal() {
     const handleUpdate = () => {
         const url = Platform.OS === 'ios' ? updateInfo?.iosUrl : updateInfo?.androidUrl;
         const fallbackUrl = Platform.OS === 'ios'
-            ? 'https://apps.apple.com/us/app/needlex-fashion-designer-kit/id6759835205'
+            ? 'https://apps.apple.com/app/id6759835205'
             : 'https://play.google.com/store/apps/details?id=com.needleafrica.app';
 
         Linking.openURL(url || fallbackUrl);
