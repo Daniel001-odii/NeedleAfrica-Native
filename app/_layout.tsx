@@ -7,8 +7,10 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { database } from '../database/watermelon/index.native';
 import { Q } from '@nozbe/watermelondb';
 import { DatabaseProvider } from '@nozbe/watermelondb/DatabaseProvider';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as SplashScreen from 'expo-splash-screen';
+import { useFonts } from 'expo-font';
+import { RECAP_FONT_MAP } from '../constants/recapFonts';
 import { AppState, KeyboardAvoidingView, NativeModules, Platform, View, StyleSheet } from 'react-native';
 import { useSync } from '../hooks/useSync';
 import { NotificationService } from '../services/NotificationService';
@@ -26,6 +28,9 @@ import { StoreUpdateModal } from '../components/ui/StoreUpdateModal';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { ConfirmProvider } from '../contexts/ConfirmContext';
 import { OnboardingProvider } from '../contexts/OnboardingContext';
+import { AnnouncementModal } from '../components/AnnouncementModal';
+import { YearlyRecapProvider, useYearlyRecap } from '../hooks/useYearlyRecap';
+import axiosInstance from '../lib/axios';
 
 console.log('Is WatermelonDB Linked?', !!NativeModules.WMDatabaseBridge);
 
@@ -42,6 +47,15 @@ function RootLayoutNav() {
         clientCity?: string;
     }>(null);
     const [pendingInstantRequest, setPendingInstantRequest] = useState<null | { requestId: string }>(null);
+    const [announcement, setAnnouncement] = useState<any>(null);
+    const [showAnnouncement, setShowAnnouncement] = useState(false);
+    const announcementShownRef = useRef(false);
+    const recapAutoAttemptedRef = useRef(false);
+    const {
+        shouldAutoLaunch: shouldAutoLaunchRecap,
+        isLoading: isRecapLoading,
+        setAutoLaunchedThisSession,
+    } = useYearlyRecap();
     const { sync } = useSync();
     const { isDark } = useTheme();
     const segments = useSegments();
@@ -64,6 +78,7 @@ function RootLayoutNav() {
         const inChats = segments[0] === 'chats';
         const inChatRoom = segments[0] === 'chat-room';
         const inInstantRequests = segments[0] === 'instant-requests';
+        const inRecap = segments[0] === 'recap';
 
         if (!user && !inAuthGroup && !inOnboarding) {
             setTimeout(() => router.replace('/(auth)'), 0);
@@ -72,7 +87,7 @@ function RootLayoutNav() {
                 if (!inOnboarding) {
                     setTimeout(() => router.replace('/onboarding'), 0);
                 }
-            } else if (!inTabs && !inMeasurements && !inTemplates && !inInvoices && !inNotifications && !inCatalogExplainer && !inAiLab && !inExtras && !inOrderRequestDetails && !inChats && !inChatRoom && !inInstantRequests) {
+            } else if (!inTabs && !inMeasurements && !inTemplates && !inInvoices && !inNotifications && !inCatalogExplainer && !inAiLab && !inExtras && !inOrderRequestDetails && !inChats && !inChatRoom && !inInstantRequests && !inRecap) {
                 setTimeout(() => router.replace('/(tabs)'), 0);
             }
         }
@@ -181,6 +196,44 @@ function RootLayoutNav() {
         router.push({ pathname: '/instant-requests/[id]', params: { id: requestId } });
     }, [pendingInstantRequest, user, isNewUser, isNavReady]);
 
+    // 6. Auto-launch Yearly Recap once per year (after nav is ready, yielding to deep-links & onboarding),
+    //    or fall back to active announcement modal so fullscreen modals never overlap.
+    useEffect(() => {
+        if (!user || isNewUser || !isNavReady) return;
+        if (pendingChat || pendingInstantRequest) return;
+        if (isRecapLoading) return;
+
+        if (shouldAutoLaunchRecap && !recapAutoAttemptedRef.current) {
+            recapAutoAttemptedRef.current = true;
+            announcementShownRef.current = true;
+            setAutoLaunchedThisSession(true);
+            router.push('/recap?source=auto');
+            return;
+        }
+
+        if (announcementShownRef.current) return;
+        announcementShownRef.current = true;
+
+        axiosInstance.get('/announcements/active')
+            .then(r => {
+                const first = (r.data?.announcements ?? []).find((a: any) => a.showAsModal) ?? null;
+                if (first) {
+                    setAnnouncement(first);
+                    setShowAnnouncement(true);
+                }
+            })
+            .catch(() => {});
+    }, [
+        user,
+        isNewUser,
+        isNavReady,
+        pendingChat,
+        pendingInstantRequest,
+        isRecapLoading,
+        shouldAutoLaunchRecap,
+        setAutoLaunchedThisSession,
+    ]);
+
     if (isLoading) {
         return <LoadingScreen />;
     }
@@ -207,6 +260,15 @@ function RootLayoutNav() {
                     bubbles start near the edge). Users go back via the header button. */}
                 <Stack.Screen name="chat-room" options={{ headerShown: false, animation: 'slide_from_right', gestureEnabled: false }} />
                 <Stack.Screen name="instant-requests/[id]" options={{ headerShown: false, animation: 'slide_from_right' }} />
+                <Stack.Screen
+                    name="recap"
+                    options={{
+                        headerShown: false,
+                        animation: 'fade',
+                        presentation: 'fullScreenModal',
+                        gestureEnabled: false,
+                    }}
+                />
                 <Stack.Screen name="index" options={{ headerShown: false }} />
             </Stack>
             {(!isNavReady) && (
@@ -218,11 +280,18 @@ function RootLayoutNav() {
             <Toast config={toastConfig} />
             <StoreUpdateModal />
             <OfflineBanner />
+            <AnnouncementModal
+                visible={showAnnouncement}
+                onDismiss={() => setShowAnnouncement(false)}
+                announcement={announcement}
+            />
         </View>
     );
 }
 
 export default function RootLayout() {
+    useFonts(RECAP_FONT_MAP);
+
     useEffect(() => {
         revenueCatService.initialize().catch(err => console.error('RC Init failed:', err));
     }, []);
@@ -241,7 +310,9 @@ export default function RootLayout() {
                                 <ThemeProvider>
                                     <ConfirmProvider>
                                         <OnboardingProvider>
-                                            <RootLayoutNav />
+                                            <YearlyRecapProvider>
+                                                <RootLayoutNav />
+                                            </YearlyRecapProvider>
                                         </OnboardingProvider>
                                     </ConfirmProvider>
                                 </ThemeProvider>

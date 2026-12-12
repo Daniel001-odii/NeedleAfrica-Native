@@ -8,7 +8,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { CloseSquare, Check, Crown, Star1, ShieldTick, Magicpen } from 'iconsax-react-native';
+import { CloseSquare, Check, Crown, Star1, ShieldTick, Magicpen, Flash } from 'iconsax-react-native';
 import { Typography } from './ui/Typography';
 import { useRevenueCat } from '../hooks/useRevenueCat';
 import { revenueCatService } from '../services/RevenueCatService';
@@ -16,6 +16,7 @@ import { PurchasesPackage } from 'react-native-purchases';
 import Toast from 'react-native-toast-message';
 import { Surface } from './ui/Surface';
 import { usePostHog } from 'posthog-react-native';
+import { PaygBundleSelectorModal } from './PaygBundleSelectorModal';
 
 interface SubscriptionPaywallProps {
   visible: boolean;
@@ -41,6 +42,7 @@ export const SubscriptionPaywall: React.FC<SubscriptionPaywallProps> = ({
   const [packages, setPackages] = useState<PurchasesPackage[]>([]);
   const [selectedPackage, setSelectedPackage] = useState<string | null>(null);
   const [loadingPackages, setLoadingPackages] = useState(true);
+  const [showPaygModal, setShowPaygModal] = useState(false);
 
   useEffect(() => {
     if (visible) {
@@ -259,6 +261,38 @@ export const SubscriptionPaywall: React.FC<SubscriptionPaywallProps> = ({
             </View>
           ) : (
             <View className="py-5 px-6">
+              {/* Quick PAYG Top-Up Alternative */}
+              <TouchableOpacity
+                activeOpacity={0.9}
+                onPress={() => setShowPaygModal(true)}
+                className="mb-6"
+              >
+                <Surface
+                  variant="white"
+                  hasBorder
+                  className="p-4 border-amber-300 bg-amber-50/50 rounded-2xl flex-row items-center justify-between"
+                >
+                  <View className="flex-row items-center flex-1 mr-3">
+                    <View className="bg-amber-100 p-2.5 rounded-xl mr-3">
+                      <Flash size={22} color="#D97706" variant="Bold" />
+                    </View>
+                    <View className="flex-1">
+                      <Typography variant="body" weight="bold" className="text-amber-950">
+                        Just need extra slots?
+                      </Typography>
+                      <Typography variant="small" color="gray" className="text-amber-800/80">
+                        Top up capacity from ₦499 with Paystack. Credits never expire.
+                      </Typography>
+                    </View>
+                  </View>
+                  <View className="bg-amber-500 px-3 py-1.5 rounded-xl">
+                    <Typography variant="small" weight="bold" color="white">
+                      Top Up
+                    </Typography>
+                  </View>
+                </Surface>
+              </TouchableOpacity>
+
               <Typography variant="subtitle" weight="bold" className="mb-6 text-xl">
                 Select Subscription:
               </Typography>
@@ -361,6 +395,16 @@ export const SubscriptionPaywall: React.FC<SubscriptionPaywallProps> = ({
           </View>
         </ScrollView>
       </SafeAreaView>
+
+      <PaygBundleSelectorModal
+        visible={showPaygModal}
+        onClose={() => setShowPaygModal(false)}
+        onSuccess={() => {
+          setShowPaygModal(false);
+          onSuccess?.();
+          onClose();
+        }}
+      />
     </Modal>
   );
 };

@@ -24,6 +24,7 @@ import * as StoreReview from 'expo-store-review';
 import { StoreReviewService } from '../../../services/StoreReviewService';
 import { usePostHog } from 'posthog-react-native';
 import { OrderProgressSection } from '../../../components/OrderProgressSection';
+import { OrderThankYouModal } from '../../../components/orders/OrderThankYouModal';
 
 const isLocalUri = (uri: string | null) => uri && (uri.startsWith('file://') || uri.startsWith('content://'));
 
@@ -59,6 +60,7 @@ export default function OrderDetail() {
     // Full screen image view
     const [viewerVisible, setViewerVisible] = useState(false);
     const [selectedImage, setSelectedImage] = useState<{ uri: string, label: string } | null>(null);
+    const [showThankYouModal, setShowThankYouModal] = useState(false);
 
     const openViewer = (uri: string, label: string) => {
         setSelectedImage({ uri, label });
@@ -216,9 +218,7 @@ export default function OrderDetail() {
                 performSync().catch(console.error);
 
                 if (newStatus === 'DELIVERED') {
-                    setTimeout(() => {
-                        StoreReviewService.requestReview().catch(console.error);
-                    }, 1500);
+                    setShowThankYouModal(true);
                 }
             } catch (error) {
                 Toast.show({ type: 'error', text1: 'Error', text2: 'Failed to update status' });
@@ -722,6 +722,27 @@ export default function OrderDetail() {
                     )}
                 </View>
             </Modal>
+
+            {/* Order Completed Thank You Card */}
+            <OrderThankYouModal
+                visible={showThankYouModal}
+                order={{
+                    id: order.id,
+                    styleName: order.styleName,
+                    customerName: customer?.fullName || (order as any).customerFullName,
+                    styleImage: styleImage || order.styleImage,
+                }}
+                designerName={user?.businessName || user?.username || 'NeedleX Atelier'}
+                onClose={() => {
+                    setShowThankYouModal(false);
+                    setTimeout(() => {
+                        StoreReviewService.requestReview().catch(console.error);
+                    }, 500);
+                }}
+                onShared={() => {
+                    posthog.capture('order_thank_you_shared', { order_id: order.id });
+                }}
+            />
         </View>
     );
 }

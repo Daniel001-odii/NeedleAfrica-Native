@@ -6,7 +6,7 @@ import { Typography } from '../../../components/ui/Typography';
 import { Surface } from '../../../components/ui/Surface';
 import { IconButton } from '../../../components/ui/IconButton';
 import { Box, FilterSearch, Add, Trash, TickCircle, DocumentText, InfoCircle, SearchNormal, ArrowRight } from 'iconsax-react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useOrders } from '../../../hooks/useOrders';
 import { useSync } from '../../../hooks/useSync';
 import { useTheme } from '../../../contexts/ThemeContext';
@@ -36,16 +36,25 @@ import { useConfirm } from '../../../contexts/ConfirmContext';
 import { ProgressSquare } from '../../../components/ui/ProgressSquare';
 import { ActionSheet } from '../../../components/ui/ActionSheet';
 import { Button } from '../../../components/ui/Button';
+import { OrderThankYouModal, ThankYouOrderInfo } from '../../../components/orders/OrderThankYouModal';
 import { usePostHog } from 'posthog-react-native';
 
 export default function Orders() {
     const posthog = usePostHog();
+    const { search: initialSearchParam } = useLocalSearchParams<{ search?: string }>();
     const [activeTab, setActiveTab] = useState<TabType>('All');
     const tabSlider = useSegmentSlider(activeTab);
-    const [search, setSearch] = useState('');
+    const [search, setSearch] = useState(initialSearchParam || '');
+
+    useEffect(() => {
+        if (typeof initialSearchParam === 'string' && initialSearchParam.trim()) {
+            setSearch(initialSearchParam);
+        }
+    }, [initialSearchParam]);
     const [refreshing, setRefreshing] = useState(false);
     const [sortBy, setSortBy] = useState<SortOption>('recent');
     const [showSortModal, setShowSortModal] = useState(false);
+    const [thankYouOrder, setThankYouOrder] = useState<ThankYouOrderInfo | null>(null);
     const { orders, loading, refresh, deleteOrder, updateOrderStatus } = useOrders();
     const router = useRouter();
     const { sync: performSync } = useSync();
@@ -134,6 +143,18 @@ export default function Orders() {
                     text1: newStatus === 'DELIVERED' ? 'Order Delivered' : 'Order Reopened',
                 });
                 performSync().catch(console.error);
+
+                if (newStatus === 'DELIVERED') {
+                    const deliveredOrder = orders.find(o => o.id === id);
+                    if (deliveredOrder) {
+                        setThankYouOrder({
+                            id: deliveredOrder.id,
+                            styleName: deliveredOrder.styleName,
+                            customerName: (deliveredOrder as any).customerFullName,
+                            styleImage: deliveredOrder.styleImage,
+                        });
+                    }
+                }
             } catch (error) {
                 Toast.show({ type: 'error', text1: 'Error', text2: 'Failed to update status' });
             }
@@ -455,6 +476,16 @@ export default function Orders() {
                 options={SORT_OPTIONS}
                 selectedValue={sortBy}
                 onSelect={setSortBy}
+            />
+
+            <OrderThankYouModal
+                visible={Boolean(thankYouOrder)}
+                order={thankYouOrder}
+                designerName={user?.businessName || user?.username || 'NeedleX Atelier'}
+                onClose={() => setThankYouOrder(null)}
+                onShared={() => {
+                    posthog.capture('order_thank_you_shared', { order_id: thankYouOrder?.id || '' });
+                }}
             />
         </View>
     );

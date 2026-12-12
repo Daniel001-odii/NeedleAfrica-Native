@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, ScrollView, Pressable, Image, RefreshControl, TouchableOpacity, Animated, Dimensions } from 'react-native';
+import { View, ScrollView, Pressable, Image, RefreshControl, TouchableOpacity, Animated, Dimensions, Text } from 'react-native';
 import { Notification, Calendar, Box, ArrowRight, Wallet, People, Timer1, Add, Gallery, User, MagicStar, DocumentText, Ruler, Eye, EyeSlash, MoneyRecive, MoneySend, TickCircle, Task, DollarCircle, MessageText, InfoCircle, Gift, Award, GalleryAdd, Notification1, NotificationBing, NotificationCircle, NotificationFavorite } from 'iconsax-react-native';
 import { useAuth } from '../../contexts/AuthContext';
 import { router, useFocusEffect } from 'expo-router';
@@ -22,6 +22,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useUnreadOrderRequests } from '../../hooks/useUnreadOrderRequests';
 import { usePostHog, useFeatureFlag } from 'posthog-react-native';
 import axiosInstance from '../../lib/axios';
+import { useYearlyRecap } from '../../hooks/useYearlyRecap';
+import { RecapHomeBanner } from '../../components/recap/RecapHomeBanner';
 
 export default function Home() {
     const { user, refreshUser } = useAuth();
@@ -47,6 +49,16 @@ export default function Home() {
     const [surveyDraftStep, setSurveyDraftStep] = useState<number | null>(null);
     const [activeSlide, setActiveSlide] = useState(0);
     const carouselRef = useRef<ScrollView>(null);
+    const [announcements, setAnnouncements] = useState<any[]>([]);
+    const [activeAnnouncementSlide, setActiveAnnouncementSlide] = useState(0);
+    const [announcementHeight, setAnnouncementHeight] = useState(160);
+    const announcementCarouselRef = useRef<ScrollView>(null);
+    const {
+        isSeasonEnabled: isRecapEnabled,
+        activeYear: recapYear,
+        hasSeen: hasSeenRecap,
+        autoLaunchedThisSession: recapAutoLaunched,
+    } = useYearlyRecap();
 
     // Set user properties for feature flag targeting and reload flags
     useEffect(() => {
@@ -95,6 +107,7 @@ export default function Home() {
             }
 
             // If not completed and eligible, check 48hr throttle for auto-pop up
+            if (recapAutoLaunched) return;
             const lastDismissed = await AsyncStorage.getItem('survey_last_dismissed_at');
             if (!lastDismissed) {
                 setTimeout(() => setIsSurveyModalVisible(true), 1000);
@@ -112,7 +125,7 @@ export default function Home() {
                 setIsSurveyCompleted(true);
             }
         }
-    }, [user?.id, user?.hasCompletedSurvey, user?.createdAt, isSurveyFeatureEnabled]);
+    }, [user?.id, user?.hasCompletedSurvey, user?.createdAt, isSurveyFeatureEnabled, recapAutoLaunched]);
 
     // Check on screen focus
     useFocusEffect(
@@ -129,6 +142,48 @@ export default function Home() {
             setIsSurveyModalVisible(false);
         }
     }, [isSurveyFeatureEnabled, checkSurveyStatus]);
+
+    // Fetch active announcements once on mount
+    useEffect(() => {
+        if (!user) return;
+        axiosInstance.get('/announcements/active')
+            .then(r => setAnnouncements(r.data?.announcements ?? []))
+            .catch(() => {});
+    }, [user]);
+
+    // Compute carousel height from natural image dimensions so nothing gets clipped
+    useEffect(() => {
+        if (announcements.length === 0) return;
+        const cardWidth = Dimensions.get('window').width - 32;
+        const imageAnns = announcements.filter(a => a.mediaType === 'IMAGE');
+        if (imageAnns.length === 0) return;
+
+        let pending = imageAnns.length;
+        let maxH = 120;
+        imageAnns.forEach(a => {
+            Image.getSize(
+                a.mediaUrl,
+                (w, h) => {
+                    const computed = Math.min(Math.round(cardWidth * h / w), 280);
+                    if (computed > maxH) maxH = computed;
+                    if (--pending === 0) setAnnouncementHeight(maxH);
+                },
+                () => { if (--pending === 0) setAnnouncementHeight(maxH); }
+            );
+        });
+    }, [announcements]);
+
+    // Auto-scroll announcement carousel every 4 seconds (only when multiple)
+    useEffect(() => {
+        if (announcements.length <= 1) return;
+        const containerWidth = Dimensions.get('window').width - 32;
+        const interval = setInterval(() => {
+            const next = (activeAnnouncementSlide + 1) % announcements.length;
+            announcementCarouselRef.current?.scrollTo({ x: next * containerWidth, animated: true });
+            setActiveAnnouncementSlide(next);
+        }, 4000);
+        return () => clearInterval(interval);
+    }, [activeAnnouncementSlide, announcements.length]);
 
     // Auto-scroll the promo banner carousel every 5 seconds
     useEffect(() => {
@@ -414,6 +469,59 @@ export default function Home() {
                         </View>
                     </View>
                 </View>
+
+                {/* Yearly Recap Entry Banner */}
+                {isRecapEnabled && (
+                    <RecapHomeBanner
+                        year={recapYear}
+                        hasSeen={hasSeenRecap}
+                        onPress={() => {
+                            posthog?.capture('home_recap_banner_clicked', { year: recapYear });
+                            router.push('/recap?source=home');
+                        }}
+                    />
+                )}
+
+                {/* Announcement Banner Carousel */}
+                {announcements.length > 0 && (
+                    <View className="mb-5" style={{ height: announcementHeight, position: 'relative' }}>
+                        <ScrollView
+                            ref={announcementCarouselRef}
+                            horizontal
+                            pagingEnabled
+                            showsHorizontalScrollIndicator={false}
+                            onScroll={(e) => {
+                                const idx = Math.round(e.nativeEvent.contentOffset.x / (Dimensions.get('window').width - 32));
+                                setActiveAnnouncementSlide(idx);
+                            }}
+                            scrollEventThrottle={16}
+                            style={{ width: Dimensions.get('window').width - 32, height: announcementHeight }}
+                        >
+                            {announcements.map((ann) => (
+                                <AnnouncementCard key={ann.id} ann={ann} cardHeight={announcementHeight} />
+                            ))}
+                        </ScrollView>
+                        {announcements.length > 1 && (
+                            <View
+                                pointerEvents="none"
+                                style={{ position: 'absolute', bottom: 5, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', zIndex: 10 }}
+                            >
+                                {announcements.map((_, i) => (
+                                    <View
+                                        key={i}
+                                        style={{
+                                            width: activeAnnouncementSlide === i ? 12 : 4,
+                                            height: 4,
+                                            borderRadius: 2,
+                                            backgroundColor: activeAnnouncementSlide === i ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.3)',
+                                            marginHorizontal: 2.5,
+                                        }}
+                                    />
+                                ))}
+                            </View>
+                        )}
+                    </View>
+                )}
 
                 {/* 1. Wallet Hero Card (The "Balance") */}
                 <RevenueHeroCard
@@ -734,8 +842,8 @@ export default function Home() {
                             </TouchableOpacity>
                         )}
                     </View>
-                ) : (
-                    /* Home Promo Carousel (Business Analytics & Refer & Earn) - Active when in_app_survey flag is disabled, user is <15 days old, or user completed survey */
+                ) : null}
+                {/* Home Promo Carousel (Business Analytics & Refer & Earn) — commented out
                     <View className="mb-6 -mr-2" style={{ height: 92, position: 'relative' }}>
                         <ScrollView
                             ref={carouselRef}
@@ -750,120 +858,27 @@ export default function Home() {
                             scrollEventThrottle={16}
                             style={{ width: Dimensions.get('window').width - 32, height: 92 }}
                         >
-                            {/* Slide 1: Business Analytics */}
+                            Slide 1: Business Analytics
                             <TouchableOpacity
-                                onPress={() => {
-                                    posthog.capture('home_analytics_banner_clicked');
-                                    router.push('/(tabs)/profile/analytics');
-                                }}
+                                onPress={() => { posthog.capture('home_analytics_banner_clicked'); router.push('/(tabs)/profile/analytics'); }}
                                 activeOpacity={0.85}
                                 style={{ width: Dimensions.get('window').width - 30, height: 92 }}
                             >
-                                <View
-                                    style={{
-                                        borderRadius: 22,
-                                        paddingVertical: 12,
-                                        paddingHorizontal: 14,
-                                        height: 92,
-                                        overflow: 'hidden'
-                                    }}
-                                    className="bg-blue-600 mr-2 flex-row items-center justify-between"
-                                >
-                                    {/* Left: Image */}
-                                    <Image
-                                        source={require('../../assets/images/analytics_banner.png')}
-                                        style={{ width: 48, height: 48 }}
-                                        resizeMode="contain"
-                                        className="mr-3"
-                                    />
-
-                                    {/* Center: Content */}
-                                    <View className="flex-1 pr-2.5 justify-center">
-                                        <Typography variant="body" weight="bold" color="white" className="text-[13.5px] leading-tight mb-0.5">
-                                            Business Analytics
-                                        </Typography>
-                                        <Typography variant="small" color="white" className="leading-[14px] opacity-85 text-[11px]" numberOfLines={2}>
-                                            Track your orders, delivery speed, and store performance.
-                                        </Typography>
-                                    </View>
-
-                                    {/* Right: CTA Button */}
-                                    <View className="bg-white px-3 py-1.5 rounded-full flex-row items-center">
-                                        <Typography variant="small" weight="bold" className="text-blue-600 text-[11px] mr-1">
-                                            View
-                                        </Typography>
-                                        <ArrowRight size={11} color="#2563EB" />
-                                    </View>
-                                </View>
+                                ...
                             </TouchableOpacity>
 
-                            {/* Slide 2: Refer & Earn Rewards */}
+                            Slide 2: Refer & Earn
                             <TouchableOpacity
-                                onPress={() => {
-                                    posthog.capture('home_referral_banner_clicked');
-                                    setIsReferralModalVisible(true);
-                                }}
+                                onPress={() => { posthog.capture('home_referral_banner_clicked'); setIsReferralModalVisible(true); }}
                                 activeOpacity={0.85}
                                 style={{ width: Dimensions.get('window').width - 32, height: 92 }}
                             >
-                                <View
-                                    style={{
-                                        borderRadius: 22,
-                                        paddingVertical: 12,
-                                        paddingHorizontal: 14,
-                                        height: 92,
-                                        overflow: 'hidden'
-                                    }}
-                                    className="bg-[#1C1C1E] dark:bg-[#1C1C1E] mr-2 flex-row items-center justify-between border border-white/5"
-                                >
-                                    {/* Left: Image */}
-                                    <Image
-                                        source={require('../../assets/images/referral_bg.png')}
-                                        style={{ width: 48, height: 48, borderRadius: 12 }}
-                                        resizeMode="cover"
-                                        className="mr-3"
-                                    />
-
-                                    {/* Center: Content */}
-                                    <View className="flex-1 pr-2.5 justify-center">
-                                        <Typography variant="body" weight="bold" color="white" className="text-[13.5px] leading-tight mb-0.5">
-                                            Refer & Earn
-                                        </Typography>
-                                        <Typography variant="small" color="white" className="leading-[14px] opacity-85 text-[11px]" numberOfLines={2}>
-                                            Invite tailors, earn points, and unlock upgraded capacity.
-                                        </Typography>
-                                    </View>
-
-                                    {/* Right: CTA Button */}
-                                    <View className="bg-[#FF5678] px-3 py-1.5 rounded-full flex-row items-center">
-                                        <Typography variant="small" weight="bold" color="white" className="text-[11px] mr-1">
-                                            Invite
-                                        </Typography>
-                                        <ArrowRight size={11} color="white" />
-                                    </View>
-                                </View>
+                                ...
                             </TouchableOpacity>
                         </ScrollView>
-
-                        {/* Overlapping Carousel Indicator at bottom of slides */}
-                        <View
-                            pointerEvents="none"
-                            style={{
-                                position: 'absolute',
-                                bottom: 5,
-                                left: 0,
-                                right: 8,
-                                flexDirection: 'row',
-                                justifyContent: 'center',
-                                alignItems: 'center',
-                                zIndex: 10,
-                            }}
-                        >
-                            <View className={`h-1 rounded-full ${activeSlide === 0 ? 'bg-white w-3' : 'bg-white/40 w-1'}`} style={{ marginHorizontal: 2.5 }} />
-                            <View className={`h-1 rounded-full ${activeSlide === 1 ? 'bg-white w-3' : 'bg-white/40 w-1'}`} style={{ marginHorizontal: 2.5 }} />
-                        </View>
+                        Dot indicators
                     </View>
-                )}
+                */}
 
 
 
@@ -908,6 +923,35 @@ export default function Home() {
             )}
         </View>
     );
+}
+
+function AnnouncementCard({ ann, cardHeight }: { ann: any; cardHeight: number }) {
+    const cardWidth = Dimensions.get('window').width - 32;
+    const inner = (
+        <View style={{ width: cardWidth, height: cardHeight, borderRadius: 22, overflow: 'hidden', backgroundColor: '#000' }}>
+            {ann.mediaType === 'IMAGE' ? (
+                <Image
+                    source={{ uri: ann.mediaUrl }}
+                    style={{ width: cardWidth, height: cardHeight }}
+                    resizeMode="contain"
+                />
+            ) : (
+                <View style={{ width: cardWidth, height: cardHeight, backgroundColor: '#1C1C1E', justifyContent: 'center', alignItems: 'center' }}>
+                    <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.15)', justifyContent: 'center', alignItems: 'center' }}>
+                        <Text style={{ color: 'white', fontSize: 14, marginLeft: 3 }}>▶</Text>
+                    </View>
+                </View>
+            )}
+        </View>
+    );
+    if (ann.deepLink) {
+        return (
+            <TouchableOpacity onPress={() => router.push(ann.deepLink)} activeOpacity={0.92}>
+                {inner}
+            </TouchableOpacity>
+        );
+    }
+    return inner;
 }
 
 function QuickActionPill({ icon, label, bg, onPress }: any) {

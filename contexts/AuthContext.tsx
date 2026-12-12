@@ -45,6 +45,12 @@ interface User {
     subscriptionStatus?: 'ACTIVE' | 'CANCELLED' | 'PAST_DUE' | 'UNPAID' | 'EXPIRED';
     subscriptionExpiry?: string;
     currentPlanCode?: string;
+    // PAYG Credit Balances
+    paygCreditsCustomers?: number;
+    paygCreditsOrders?: number;
+    paygCreditsInvoices?: number;
+    paygCreditsTemplates?: number;
+    paygCreditsCatalog?: number;
     deviceType?: string;
     onboardingCompleted?: boolean;
     invoiceTemplate?: number;
@@ -121,7 +127,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [isNewUser, setIsNewUser] = useState(false);
 
     useEffect(() => {
-        checkUser();
+        checkUser().then(() => {
+            refreshUser();
+        });
 
         GoogleSignin.configure({
             webClientId: Constants.expoConfig?.extra?.googleWebClientId || process.env.EXPO_PUBLIC_WEB_ID,

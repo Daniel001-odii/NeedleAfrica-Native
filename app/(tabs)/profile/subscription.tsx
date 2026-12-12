@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View, ScrollView, TouchableOpacity, ActivityIndicator, ImageBackground, StyleSheet } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, Crown, Refresh, TickCircle } from 'iconsax-react-native';
+import { ArrowLeft, Crown, Refresh, TickCircle, Flash } from 'iconsax-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Typography } from '../../../components/ui/Typography';
 import { Surface } from '../../../components/ui/Surface';
@@ -10,6 +10,8 @@ import { IconButton } from '../../../components/ui/IconButton';
 import { useRevenueCat } from '../../../hooks/useRevenueCat';
 import { SubscriptionPaywall } from '../../../components/SubscriptionPaywall';
 import { SubscriptionStatus } from '../../../components/SubscriptionStatus';
+import { PaygBundleSelectorModal } from '../../../components/PaygBundleSelectorModal';
+import { paygService, PaygCreditSummary } from '../../../services/paygService';
 
 export default function Subscription() {
     const router = useRouter();
@@ -24,6 +26,21 @@ export default function Subscription() {
     } = useRevenueCat();
 
     const [showPaywall, setShowPaywall] = useState(false);
+    const [showPaygModal, setShowPaygModal] = useState(false);
+    const [creditSummary, setCreditSummary] = useState<PaygCreditSummary | null>(null);
+
+    const fetchCreditSummary = async () => {
+        try {
+            const data = await paygService.getBalance();
+            setCreditSummary(data);
+        } catch (err) {
+            console.warn('[Subscription] Failed to load PAYG balance:', err);
+        }
+    };
+
+    React.useEffect(() => {
+        fetchCreditSummary();
+    }, []);
 
     // Handle subscribe button press
     const handleSubscribe = async () => {
@@ -114,6 +131,75 @@ export default function Subscription() {
                                 </View>
                             )}
 
+                            {/* PAYG Capacity & Credits */}
+                            <View className="mb-8">
+                                <View className="flex-row items-center justify-between mb-4">
+                                    <Typography variant="subtitle" weight="bold" color="white">
+                                        Creation Capacity (PAYG)
+                                    </Typography>
+                                    <TouchableOpacity
+                                        onPress={() => setShowPaygModal(true)}
+                                        className="bg-brand-primary px-3 py-1.5 rounded-lg flex-row items-center"
+                                    >
+                                        <Flash size={14} color="white" variant="Bold" />
+                                        <Typography variant="small" weight="bold" color="white" className="ml-1">
+                                            Top Up
+                                        </Typography>
+                                    </TouchableOpacity>
+                                </View>
+
+                                <Surface variant="white" className="p-5" hasBorder>
+                                    <Typography variant="small" color="gray" className="mb-4">
+                                        Credits roll over permanently until consumed. Top up as you grow.
+                                    </Typography>
+
+                                    <View className="flex-row justify-between items-center py-2 border-b border-gray-100">
+                                        <Typography variant="body" weight="medium">
+                                            Extra Order Credits
+                                        </Typography>
+                                        <Typography variant="body" weight="bold" color="primary">
+                                            +{creditSummary?.balances.orders || 0}
+                                        </Typography>
+                                    </View>
+
+                                    <View className="flex-row justify-between items-center py-2 border-b border-gray-100">
+                                        <Typography variant="body" weight="medium">
+                                            Extra Customer Credits
+                                        </Typography>
+                                        <Typography variant="body" weight="bold" color="primary">
+                                            +{creditSummary?.balances.customers || 0}
+                                        </Typography>
+                                    </View>
+
+                                    <View className="flex-row justify-between items-center py-2 border-b border-gray-100">
+                                        <Typography variant="body" weight="medium">
+                                            Extra Invoice Credits
+                                        </Typography>
+                                        <Typography variant="body" weight="bold" color="primary">
+                                            +{creditSummary?.balances.invoices || 0}
+                                        </Typography>
+                                    </View>
+
+                                    <View className="flex-row justify-between items-center py-2 border-b border-gray-100">
+                                        <Typography variant="body" weight="medium">
+                                            Extra Template Credits
+                                        </Typography>
+                                        <Typography variant="body" weight="bold" color="primary">
+                                            +{creditSummary?.balances.templates || 0}
+                                        </Typography>
+                                    </View>
+
+                                    <View className="flex-row justify-between items-center py-2">
+                                        <Typography variant="body" weight="medium">
+                                            Extra Catalogue Credits
+                                        </Typography>
+                                        <Typography variant="body" weight="bold" color="primary">
+                                            +{creditSummary?.balances.catalogue || 0}
+                                        </Typography>
+                                    </View>
+                                </Surface>
+                            </View>
+
                             {/* Actions */}
                             <View className="mb-8">
                                 <Typography variant="subtitle" weight="bold" color="white" className="mb-4">
@@ -178,6 +264,17 @@ export default function Subscription() {
                 onClose={() => setShowPaywall(false)}
                 onSuccess={() => {
                     setShowPaywall(false);
+                    refreshCustomerInfo();
+                    fetchCreditSummary();
+                }}
+            />
+
+            <PaygBundleSelectorModal
+                visible={showPaygModal}
+                onClose={() => setShowPaygModal(false)}
+                onSuccess={() => {
+                    setShowPaygModal(false);
+                    fetchCreditSummary();
                     refreshCustomerInfo();
                 }}
             />

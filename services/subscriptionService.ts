@@ -194,7 +194,8 @@ class SubscriptionService {
   checkFreeTierLimits(
     resource: 'orders' | 'customers' | 'templates' | 'invoices',
     currentCount: number,
-    referralCount: number = 0
+    referralCount: number = 0,
+    paygCredits: number = 0
   ): { allowed: boolean; limit: number } {
     const baseLimits = {
       orders: 10,
@@ -210,7 +211,7 @@ class SubscriptionService {
       invoices: 5,
     };
 
-    const limit = baseLimits[resource] + (referralCount * bonus[resource]);
+    const limit = baseLimits[resource] + (referralCount * bonus[resource]) + paygCredits;
     return {
       allowed: currentCount < limit,
       limit,

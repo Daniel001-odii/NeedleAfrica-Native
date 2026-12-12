@@ -65,7 +65,13 @@ export function useResourceLimits(): UseResourceLimitsReturn {
 
   const getResourceLimit = useCallback((resource: ResourceType): number => {
     const referralCount = user?.activatedReferralCount || 0;
-    return BASE_LIMITS[resource] + (referralCount * REFERRAL_BONUS[resource]);
+    const paygBonus =
+      resource === 'orders' ? (user?.paygCreditsOrders || 0) :
+      resource === 'customers' ? (user?.paygCreditsCustomers || 0) :
+      resource === 'invoices' ? (user?.paygCreditsInvoices || 0) :
+      resource === 'templates' ? (user?.paygCreditsTemplates || 0) : 0;
+
+    return BASE_LIMITS[resource] + (referralCount * REFERRAL_BONUS[resource]) + paygBonus;
   }, [user]);
 
   // Helper to create a query for a resource

@@ -75,14 +75,7 @@ export function Typography({
                 colors[color],
                 className
             )}
-            style={[
-                {
-                    fontFamily: getFontFamily(),
-                    ...(color === 'black' ? { color: isDark ? '#FFFFFF' : '#1C1C1E' } : {}),
-                    ...(color === 'gray' ? { color: isDark ? '#9CA3AF' : '#6B7280' } : {}),
-                },
-                style
-            ]}
+            style={[{ fontFamily: getFontFamily() }, style]}
             {...props}
         >
             {children}

@@ -17,12 +17,14 @@ import {
     Chart2,
     Book1,
     Logout,
-    MagicStar
+    MagicStar,
+    Flash
 } from 'iconsax-react-native';
 import { useAuth } from '../../../contexts/AuthContext';
 import { Typography } from '../../../components/ui/Typography';
 import { SubscriptionModal } from '../../../components/SubscriptionModal';
 import { ReferralModal } from '../../../components/ReferralModal';
+import { PaygBundleSelectorModal } from '../../../components/PaygBundleSelectorModal';
 import { useTheme } from '../../../contexts/ThemeContext';
 import { useConfirm } from '../../../contexts/ConfirmContext';
 import Svg, { Path } from 'react-native-svg';
@@ -37,6 +39,7 @@ export default function Profile() {
     const [refreshing, setRefreshing] = useState(false);
     const [isSubscriptionModalVisible, setIsSubscriptionModalVisible] = useState(false);
     const [isReferralModalVisible, setIsReferralModalVisible] = useState(false);
+    const [isPaygModalVisible, setIsPaygModalVisible] = useState(false);
 
     const userIsPro = user?.subscriptionPlan === 'PRO' && user?.subscriptionStatus === 'ACTIVE';
     const planType = user?.currentPlanCode || 'monthly';
@@ -164,6 +167,19 @@ export default function Profile() {
                             badge={userIsPro ? (planType === 'monthly' ? 'PRO' : 'PRO') : ''}
                             badgeColor={userIsPro ? 'bg-yellow-500' : 'bg-blue-600'}
                             onPress={() => setIsSubscriptionModalVisible(true)}
+                            isDark={isDark}
+                        />
+                        <ProfileItem
+                            icon={<Flash size={20} color={isDark ? "#F59E0B" : "#D97706"} variant="Bulk" />}
+                            title="Buy Creation Credits"
+                            subtitle={
+                                (user?.paygCreditsOrders || 0) > 0
+                                    ? `+${user?.paygCreditsOrders} extra orders available • Top up anytime`
+                                    : 'Top up customer & order capacity from ₦499'
+                            }
+                            badge="PAYG"
+                            badgeColor="bg-amber-500"
+                            onPress={() => setIsPaygModalVisible(true)}
                             isDark={isDark}
                             isLast
                         />
@@ -319,6 +335,15 @@ export default function Profile() {
             <ReferralModal
                 visible={isReferralModalVisible}
                 onClose={() => setIsReferralModalVisible(false)}
+            />
+
+            <PaygBundleSelectorModal
+                visible={isPaygModalVisible}
+                onClose={() => setIsPaygModalVisible(false)}
+                onSuccess={() => {
+                    setIsPaygModalVisible(false);
+                    refreshUser();
+                }}
             />
         </View>
     );

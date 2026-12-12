@@ -118,16 +118,6 @@ export function useSubscription(): UseSubscriptionReturn {
     return subscriptionService.canAccessFeature(status.plan, feature);
   }, [status]);
 
-  const hasReachedLimit = useCallback((
-    resource: 'orders' | 'customers' | 'templates' | 'invoices',
-    currentCount: number
-  ): boolean => {
-    if (!status || status.plan !== 'FREE') return false;
-    const referralCount = user?.activatedReferralCount || 0;
-    const { allowed } = subscriptionService.checkFreeTierLimits(resource, currentCount, referralCount);
-    return !allowed;
-  }, [status, user]);
-
   const getLimitForResource = useCallback((
     resource: 'orders' | 'customers' | 'templates' | 'invoices'
   ): number => {
@@ -144,8 +134,23 @@ export function useSubscription(): UseSubscriptionReturn {
       invoices: 5,
     };
     const referralCount = user?.activatedReferralCount || 0;
-    return baseLimits[resource] + (referralCount * bonus[resource]);
+    const paygBonus =
+      resource === 'orders' ? (user?.paygCreditsOrders || 0) :
+      resource === 'customers' ? (user?.paygCreditsCustomers || 0) :
+      resource === 'invoices' ? (user?.paygCreditsInvoices || 0) :
+      resource === 'templates' ? (user?.paygCreditsTemplates || 0) : 0;
+
+    return baseLimits[resource] + (referralCount * bonus[resource]) + paygBonus;
   }, [user]);
+
+  const hasReachedLimit = useCallback((
+    resource: 'orders' | 'customers' | 'templates' | 'invoices',
+    currentCount: number
+  ): boolean => {
+    if (!status || status.plan !== 'FREE') return false;
+    const limit = getLimitForResource(resource);
+    return currentCount >= limit;
+  }, [status, getLimitForResource]);
 
   const isFeatureAvailable = useCallback((feature: string): { available: boolean; disabled: boolean; upgradeMessage?: string } => {
     if (!status) {

@@ -1,5 +1,15 @@
 import { Tabs, router, usePathname } from 'expo-router';
-import { View, Image, Text, Animated, TouchableOpacity, LayoutAnimation, Platform, UIManager } from 'react-native';
+import { View, Image, Text, Animated as RNAnimated, TouchableOpacity, Platform, UIManager } from 'react-native';
+import Animated, {
+    useAnimatedStyle,
+    useSharedValue,
+    withTiming,
+    interpolateColor,
+    FadeIn,
+    FadeOut,
+    LinearTransition,
+    Easing,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets, SafeAreaView } from 'react-native-safe-area-context';
 import { Home, User, People, Calendar, Messages1 } from 'iconsax-react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -9,7 +19,7 @@ import { useTheme } from '../../contexts/ThemeContext';
 import { useUnreadOrderRequests } from '../../hooks/useUnreadOrderRequests';
 import { useUnreadChats } from '../../hooks/useUnreadChats';
 import { useCatalog } from '../../hooks/useCatalog';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import NetInfo from '@react-native-community/netinfo';
 import { usePostHog } from 'posthog-react-native';
 
@@ -30,6 +40,74 @@ interface CustomTabBarProps {
     onTabPress: (tabName: string) => void;
 }
 
+interface CustomTabItemProps {
+    isFocused: boolean;
+    isDark: boolean;
+    label: string;
+    iconNode: React.ReactNode;
+    activeColor: string;
+    onPress: () => void;
+    onLayout: (layout: { x: number; y: number; width: number; height: number }) => void;
+}
+
+function CustomTabItem({
+    isFocused,
+    label,
+    iconNode,
+    activeColor,
+    onPress,
+    onLayout,
+}: CustomTabItemProps) {
+    return (
+        <Animated.View
+            layout={LinearTransition.duration(200).easing(Easing.out(Easing.cubic))}
+            onLayout={(e) => onLayout(e.nativeEvent.layout)}
+            style={{
+                borderRadius: 22,
+                overflow: 'hidden',
+                backgroundColor: 'transparent',
+                zIndex: 1,
+            }}
+        >
+            <TouchableOpacity
+                onPress={onPress}
+                activeOpacity={0.75}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: isFocused }}
+                style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    paddingVertical: 9,
+                    paddingHorizontal: isFocused ? 13 : 10,
+                    gap: isFocused ? 6 : 0,
+                }}
+            >
+                {iconNode}
+                {isFocused && (
+                    <Animated.View
+                        entering={FadeIn.duration(160).easing(Easing.out(Easing.cubic))}
+                        exiting={FadeOut.duration(120).easing(Easing.in(Easing.cubic))}
+                        style={{ overflow: 'hidden' }}
+                    >
+                        <Text
+                            numberOfLines={1}
+                            style={{
+                                color: activeColor,
+                                fontSize: 13,
+                                fontWeight: '700',
+                                letterSpacing: -0.2,
+                            }}
+                        >
+                            {label}
+                        </Text>
+                    </Animated.View>
+                )}
+            </TouchableOpacity>
+        </Animated.View>
+    );
+}
+
 function CustomTabBar({
     state,
     descriptors,
@@ -43,6 +121,58 @@ function CustomTabBar({
     onTabPress,
 }: CustomTabBarProps) {
     if (hideTabBar) return null;
+
+    const activeRouteKey = state.routes[state.index]?.key;
+    const tabLayouts = useRef<Record<string, { x: number; y: number; width: number; height: number }>>({});
+    const hasPlaced = useRef(false);
+
+    const indicatorX = useSharedValue(0);
+    const indicatorY = useSharedValue(0);
+    const indicatorW = useSharedValue(0);
+    const indicatorH = useSharedValue(0);
+    const indicatorOpacity = useSharedValue(0);
+
+    const moveIndicator = useCallback((layout: { x: number; y: number; width: number; height: number }, animate: boolean) => {
+        if (animate) {
+            const cfg = { duration: 200, easing: Easing.out(Easing.cubic) };
+            indicatorX.value = withTiming(layout.x, cfg);
+            indicatorY.value = withTiming(layout.y, cfg);
+            indicatorW.value = withTiming(layout.width, cfg);
+            indicatorH.value = withTiming(layout.height, cfg);
+        } else {
+            indicatorX.value = layout.x;
+            indicatorY.value = layout.y;
+            indicatorW.value = layout.width;
+            indicatorH.value = layout.height;
+        }
+        indicatorOpacity.value = withTiming(1, { duration: 120 });
+    }, [indicatorX, indicatorY, indicatorW, indicatorH, indicatorOpacity]);
+
+    const handleTabLayout = useCallback((key: string, layout: { x: number; y: number; width: number; height: number }) => {
+        tabLayouts.current[key] = layout;
+        if (key === activeRouteKey) {
+            moveIndicator(layout, hasPlaced.current);
+            hasPlaced.current = true;
+        }
+    }, [activeRouteKey, moveIndicator]);
+
+    useEffect(() => {
+        const layout = tabLayouts.current[activeRouteKey];
+        if (layout) {
+            moveIndicator(layout, hasPlaced.current);
+            hasPlaced.current = true;
+        }
+    }, [activeRouteKey, moveIndicator]);
+
+    const indicatorAnimatedStyle = useAnimatedStyle(() => ({
+        transform: [
+            { translateX: indicatorX.value },
+            { translateY: indicatorY.value },
+        ],
+        width: indicatorW.value,
+        height: indicatorH.value,
+        opacity: indicatorOpacity.value,
+    }));
 
     return (
         <View
@@ -63,8 +193,22 @@ function CustomTabBar({
                     justifyContent: 'space-between',
                     width: '100%',
                     paddingHorizontal: 12,
+                    position: 'relative',
                 }}
             >
+                {/* Smooth Sliding Active Pill Indicator */}
+                <Animated.View
+                    pointerEvents="none"
+                    style={[
+                        {
+                            position: 'absolute',
+                            borderRadius: 22,
+                            backgroundColor: isDark ? 'rgba(255, 86, 120, 0.16)' : 'rgba(255, 86, 120, 0.1)',
+                            zIndex: 0,
+                        },
+                        indicatorAnimatedStyle,
+                    ]}
+                />
                 {state.routes.map((route: any, index: number) => {
                     const isHidden = descriptors[route.key]?.options?.href === null;
                     if (isHidden) return null;
@@ -210,65 +354,21 @@ function CustomTabBar({
 
                         if (!isFocused && !event.defaultPrevented) {
                             onTabPress(route.name);
-                            try {
-                                LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-                            } catch { }
                             navigation.navigate(route.name);
                         }
                     };
 
-                    if (isFocused) {
-                        return (
-                            <TouchableOpacity
-                                key={route.key}
-                                onPress={onPress}
-                                activeOpacity={0.8}
-                                accessibilityRole="tab"
-                                accessibilityState={{ selected: true }}
-                                style={{
-                                    flexDirection: 'row',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    backgroundColor: isDark ? 'rgba(255, 86, 120, 0.16)' : 'rgba(255, 86, 120, 0.1)',
-                                    paddingVertical: 9,
-                                    paddingHorizontal: 13,
-                                    borderRadius: 22,
-                                    gap: 6,
-                                }}
-                            >
-                                {iconNode}
-                                <Text
-                                    numberOfLines={1}
-                                    style={{
-                                        color: activeColor,
-                                        fontSize: 13,
-                                        fontWeight: '700',
-                                        letterSpacing: -0.2,
-                                    }}
-                                >
-                                    {label}
-                                </Text>
-                            </TouchableOpacity>
-                        );
-                    }
-
                     return (
-                        <TouchableOpacity
+                        <CustomTabItem
                             key={route.key}
+                            isFocused={isFocused}
+                            isDark={isDark}
+                            label={label}
+                            iconNode={iconNode}
+                            activeColor={activeColor}
                             onPress={onPress}
-                            activeOpacity={0.65}
-                            accessibilityRole="tab"
-                            accessibilityState={{ selected: false }}
-                            style={{
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                paddingVertical: 9,
-                                paddingHorizontal: 10,
-                                borderRadius: 20,
-                            }}
-                        >
-                            {iconNode}
-                        </TouchableOpacity>
+                            onLayout={(layout) => handleTabLayout(route.key, layout)}
+                        />
                     );
                 })}
             </View>
@@ -298,14 +398,14 @@ export default function TabLayout() {
     ].includes(pathname);
 
     const [isOffline, setIsOffline] = useState(false);
-    const [animation] = useState(new Animated.Value(150)); // Start below screen
+    const [animation] = useState(new RNAnimated.Value(150)); // Start below screen
 
     useEffect(() => {
         const unsubscribe = NetInfo.addEventListener(state => {
             const offline = state.isConnected === false;
             setIsOffline(offline);
 
-            Animated.spring(animation, {
+            RNAnimated.spring(animation, {
                 toValue: offline ? 0 : 150,
                 useNativeDriver: true,
                 friction: 8,
