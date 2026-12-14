@@ -136,10 +136,10 @@ export const AnimatedRecapCanvas: React.FC<AnimatedRecapCanvasProps> = ({
         />
       ))}
 
-      {/* Subtle contrast scrim across all slides so foreground copy stays crisp */}
+      {/* Medium-dark contrast scrim across all slides so foreground copy stays crisp */}
       <LinearGradient
         pointerEvents="none"
-        colors={['rgba(0,0,0,0.28)', 'rgba(0,0,0,0.16)', 'rgba(0,0,0,0.34)']}
+        colors={['rgba(0,0,0,0.52)', 'rgba(0,0,0,0.42)', 'rgba(0,0,0,0.58)']}
         locations={[0, 0.5, 1]}
         style={StyleSheet.absoluteFill}
       />

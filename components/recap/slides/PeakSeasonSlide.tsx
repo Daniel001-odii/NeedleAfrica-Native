@@ -44,7 +44,7 @@ export const PeakSeasonSlide: React.FC<PeakSeasonSlideProps> = ({
         style={styles.heroBlock}
       >
         <Text style={styles.eyebrow}>YOUR BIGGEST ORDER MONTH</Text>
-        <Text style={styles.monthTitle} numberOfLines={1} adjustsFontSizeToFit>
+        <Text style={styles.monthTitle}>
           {monthName}
         </Text>
         <Text style={styles.subMetric}>
@@ -92,8 +92,8 @@ const styles = StyleSheet.create({
   },
   monthTitle: {
     fontFamily: RECAP_FONTS.display,
-    fontSize: 52,
-    lineHeight: 58,
+    fontSize: 44,
+    lineHeight: 50,
     color: '#FFFFFF',
   },
   subMetric: {

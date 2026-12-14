@@ -19,6 +19,7 @@ export const NewClientsSlide: React.FC<NewClientsSlideProps> = ({
   isActive,
 }) => {
   const { newClientsAdded, repeatRate } = recap.clients;
+  const hasClients = newClientsAdded > 0;
 
   return (
     <View style={styles.container}>
@@ -36,7 +37,9 @@ export const NewClientsSlide: React.FC<NewClientsSlideProps> = ({
       >
         <Text style={styles.eyebrow}>YOUR PEOPLE, YOUR YEAR</Text>
         <Text style={styles.metricValue}>{newClientsAdded}</Text>
-        <Text style={styles.metricUnit}>new clients welcomed</Text>
+        <Text style={styles.metricUnit}>
+          {hasClients ? 'new clients welcomed' : 'new client profiles logged'}
+        </Text>
       </Animated.View>
 
       <Animated.View
@@ -47,7 +50,9 @@ export const NewClientsSlide: React.FC<NewClientsSlideProps> = ({
         <View style={[styles.repeatBanner, { backgroundColor: theme.cardBg }]}>
           <Text style={styles.repeatPct}>{repeatRate}%</Text>
           <Text style={styles.repeatLabel}>
-            of your clients returned for another order.
+            {hasClients
+              ? 'of your clients returned for another order.'
+              : 'Save client profiles on orders to track your repeat rate.'}
           </Text>
         </View>
       </Animated.View>
@@ -56,9 +61,15 @@ export const NewClientsSlide: React.FC<NewClientsSlideProps> = ({
         entering={FadeInUp.delay(220).duration(450)}
         style={styles.editorialBlock}
       >
-        <Text style={styles.headline}>New faces came{'\n'}through your door!</Text>
+        <Text style={styles.headline}>
+          {hasClients
+            ? 'New faces came\nthrough your door!'
+            : 'Your atelier doors\nare wide open!'}
+        </Text>
         <Text style={styles.subtitle}>
-          Every new client started with someone choosing you. Thanks for making room for their ideas, one outfit at a time.
+          {hasClients
+            ? 'Every new client started with someone choosing you. Thanks for making room for their ideas, one outfit at a time.'
+            : 'Log each client you serve in NeedleX to unlock deeper loyalty and repeat-client insights next year.'}
         </Text>
       </Animated.View>
 

@@ -30,6 +30,7 @@ import { ConfirmProvider } from '../contexts/ConfirmContext';
 import { OnboardingProvider } from '../contexts/OnboardingContext';
 import { AnnouncementModal } from '../components/AnnouncementModal';
 import { YearlyRecapProvider, useYearlyRecap } from '../hooks/useYearlyRecap';
+import { useSeasonalAppIcon } from '../hooks/useSeasonalAppIcon';
 import axiosInstance from '../lib/axios';
 
 console.log('Is WatermelonDB Linked?', !!NativeModules.WMDatabaseBridge);
@@ -58,6 +59,7 @@ function RootLayoutNav() {
     } = useYearlyRecap();
     const { sync } = useSync();
     const { isDark } = useTheme();
+    useSeasonalAppIcon();
     const segments = useSegments();
 
     // 1. Auth redirection logic

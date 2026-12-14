@@ -19,14 +19,17 @@ export const VipClientsSlide: React.FC<VipClientsSlideProps> = ({
   isActive,
 }) => {
   const vip = recap.clients.vipClient;
-  const displayName = vip?.fullName || vip?.firstName || 'Your Top Client';
+  const hasVip = Boolean(vip);
+  const displayName = vip?.fullName || vip?.firstName || 'Your Next Superfan';
   const orderCount = vip?.orderCount ?? 0;
-  const initials = displayName
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() || '')
-    .join('');
+  const initials = hasVip
+    ? displayName
+        .split(' ')
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((p) => p[0]?.toUpperCase() || '')
+        .join('')
+    : 'VIP';
 
   return (
     <View style={styles.container}>
@@ -54,9 +57,15 @@ export const VipClientsSlide: React.FC<VipClientsSlideProps> = ({
         <Text style={styles.vipName} numberOfLines={2}>
           {displayName}
         </Text>
-        <Text style={styles.subline}>
-          Booked <Text style={styles.boldCount}>{orderCount} times</Text> this year.
-        </Text>
+        {hasVip ? (
+          <Text style={styles.subline}>
+            Booked <Text style={styles.boldCount}>{orderCount} {orderCount === 1 ? 'time' : 'times'}</Text> this year.
+          </Text>
+        ) : (
+          <Text style={styles.subline}>
+            Link orders to client profiles to spotlight your #1 fan next year.
+          </Text>
+        )}
       </Animated.View>
 
       <RecapAliveAsset

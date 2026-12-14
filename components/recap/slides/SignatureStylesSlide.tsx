@@ -56,7 +56,7 @@ export const SignatureStylesSlide: React.FC<SignatureStylesSlideProps> = ({
         <View style={styles.metaCol}>
           <View style={styles.metaItem}>
             <Text style={styles.metaLabel}>Name:</Text>
-            <Text style={styles.metaValue} numberOfLines={2}>
+            <Text style={styles.metaValue}>
               {styleName}
             </Text>
           </View>
@@ -109,29 +109,34 @@ export const SignatureStylesSlide: React.FC<SignatureStylesSlideProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    paddingTop: 22,
-    gap: 24,
+    paddingTop: 14,
+    gap: 18,
   },
   card: {
     flexDirection: 'row',
+    alignItems: 'stretch',
     borderRadius: 24,
     padding: 14,
     gap: 14,
-    minHeight: 270,
+    minHeight: 210,
+    maxHeight: 276,
   },
   imageCol: {
     flex: 0.95,
     borderRadius: 16,
     overflow: 'hidden',
+    maxHeight: 248,
   },
   styleImg: {
     width: '100%',
     height: '100%',
-    minHeight: 242,
+    minHeight: 180,
+    maxHeight: 248,
   },
   styleImgFallback: {
     flex: 1,
-    minHeight: 242,
+    minHeight: 180,
+    maxHeight: 248,
     alignItems: 'center',
     justifyContent: 'center',
   },

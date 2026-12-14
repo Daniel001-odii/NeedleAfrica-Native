@@ -20,6 +20,7 @@ export const StorefrontSpotlightSlide: React.FC<StorefrontSpotlightSlideProps> =
   const { catalogViews, catalogItemViews, storefrontRequestsCount, instantBidsWon } =
     recap.storefront;
   const totalVisitors = catalogViews + catalogItemViews || storefrontRequestsCount || 0;
+  const hasActivity = totalVisitors > 0 || storefrontRequestsCount > 0 || instantBidsWon > 0;
 
   return (
     <View style={styles.container}>
@@ -37,7 +38,9 @@ export const StorefrontSpotlightSlide: React.FC<StorefrontSpotlightSlideProps> =
       >
         <Text style={styles.eyebrow}>YOUR PEOPLE, YOUR YEAR</Text>
         <Text style={styles.metricValue}>{totalVisitors}</Text>
-        <Text style={styles.metricUnit}>people checked out your craft</Text>
+        <Text style={styles.metricUnit}>
+          {hasActivity ? 'people checked out your craft' : 'storefront visits logged so far'}
+        </Text>
       </Animated.View>
 
       <View style={styles.bannerWrap}>
@@ -56,10 +59,14 @@ export const StorefrontSpotlightSlide: React.FC<StorefrontSpotlightSlideProps> =
         style={styles.editorialBlock}
       >
         <Text style={styles.headline}>
-          Your digital{'\n'}showroom had{'\n'}visitors!
+          {hasActivity
+            ? 'Your digital\nshowroom had\nvisitors!'
+            : 'Your digital\nshowroom is\nready to shine!'}
         </Text>
         <Text style={styles.subtitle}>
-          Your work didn&apos;t just stay in the studio. People were discovering it, checking it out and showing interest.
+          {hasActivity
+            ? "Your work didn't just stay in the studio. People were discovering it, checking it out and showing interest."
+            : 'Share your NeedleX catalog link with clients so they can browse your designs and send requests directly.'}
         </Text>
       </Animated.View>
     </View>

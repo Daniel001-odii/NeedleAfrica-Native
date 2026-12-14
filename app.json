@@ -3,7 +3,7 @@
     "name": "NeedleX",
     "slug": "needleafrica-app",
     "scheme": "needlex",
-    "version": "2.0.10",
+    "version": "2.0.11",
     "orientation": "portrait",
     "icon": "./assets/app-icon.png",
     "userInterfaceStyle": "automatic",
@@ -97,6 +97,7 @@
         }
       ],
       "expo-font",
+      "expo-audio",
       "@react-native-community/datetimepicker",
       [
         "expo-notifications",
@@ -107,6 +108,19 @@
         }
       ],
       "expo-localization",
+      [
+        "expo-alternate-app-icons",
+        [
+          {
+            "name": "Christmas",
+            "ios": "./assets/icons/app-icon-christmas.png",
+            "android": {
+              "foregroundImage": "./assets/icons/app-icon-christmas.png",
+              "backgroundColor": "#092A20"
+            }
+          }
+        ]
+      ],
       [
         "expo-contacts",
         {

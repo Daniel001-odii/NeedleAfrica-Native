@@ -6,7 +6,9 @@ import {
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, {
   Easing,
@@ -14,6 +16,7 @@ import Animated, {
   FadeInUp,
   SharedValue,
   interpolate,
+  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
@@ -42,6 +45,7 @@ interface SummaryPosterSlideProps {
   hideAmounts: boolean;
   onToggleHideAmounts: () => void;
   isCapturing: boolean;
+  onSwipeToPrevStory?: () => void;
 }
 
 interface CarouselPosterCardProps {
@@ -56,6 +60,8 @@ interface CarouselPosterCardProps {
   topStyleName: string;
   vipName: string;
   vipInitials: string;
+  vipOrderCount: number;
+  isCompactHeight: boolean;
 }
 
 const CarouselPosterCard: React.FC<CarouselPosterCardProps> = ({
@@ -70,6 +76,8 @@ const CarouselPosterCard: React.FC<CarouselPosterCardProps> = ({
   topStyleName,
   vipName,
   vipInitials,
+  vipOrderCount,
+  isCompactHeight,
 }) => {
   const posterTheme = SUMMARY_POSTER_THEMES[colorKey];
 
@@ -97,6 +105,12 @@ const CarouselPosterCard: React.FC<CarouselPosterCardProps> = ({
     };
   });
 
+  const cardTapGesture = Gesture.Tap()
+    .enabled(!isSelected && !isCapturing)
+    .onEnd(() => {
+      runOnJS(onSelect)(colorKey);
+    });
+
   if (isCapturing && !isSelected) {
     return null;
   }
@@ -108,16 +122,15 @@ const CarouselPosterCard: React.FC<CarouselPosterCardProps> = ({
         isCapturing ? styles.posterCardCapture : animatedCardStyle,
       ]}
     >
-      <TouchableOpacity
-        activeOpacity={0.95}
-        disabled={isSelected || isCapturing}
-        onPress={() => onSelect(colorKey)}
-        style={[styles.posterCard, { backgroundColor: posterTheme.dotColor }]}
-      >
+      <GestureDetector gesture={cardTapGesture}>
+        <View style={[styles.posterCard, { backgroundColor: posterTheme.dotColor }]}>
         <LinearGradient
           colors={posterTheme.gradientColors}
           locations={[0, 0.32, 1]}
-          style={styles.posterGradient}
+          style={[
+            styles.posterGradient,
+            isCompactHeight && styles.posterGradientCompact,
+          ]}
         >
           <Image
             source={textureSource}
@@ -146,7 +159,7 @@ const CarouselPosterCard: React.FC<CarouselPosterCardProps> = ({
           </View>
 
           {/* Stats */}
-          <View style={styles.statsList}>
+          <View style={[styles.statsList, isCompactHeight && styles.statsListCompact]}>
             <View style={styles.statRow}>
               <Text style={styles.statValue}>{recap.craft.ordersCreated}</Text>
               <Text style={styles.statLabel}>Orders Created</Text>
@@ -192,7 +205,11 @@ const CarouselPosterCard: React.FC<CarouselPosterCardProps> = ({
               )}
             </View>
             <View style={styles.fanTextCol}>
-              <Text style={styles.fanEyebrow}>YOUR BIGGEST FAN</Text>
+              <Text style={styles.fanEyebrow}>
+                {vipOrderCount > 0
+                  ? `YOUR BIGGEST FAN · ${vipOrderCount} ${vipOrderCount === 1 ? 'ORDER' : 'ORDERS'}`
+                  : 'YOUR BIGGEST FAN'}
+              </Text>
               <Text style={styles.fanName} numberOfLines={1}>
                 {vipName}
               </Text>
@@ -205,7 +222,8 @@ const CarouselPosterCard: React.FC<CarouselPosterCardProps> = ({
             <Text style={styles.footerText}>NEEDLEX UNWRAPPED</Text>
           </View>
         </LinearGradient>
-      </TouchableOpacity>
+        </View>
+      </GestureDetector>
     </Animated.View>
   );
 };
@@ -215,10 +233,14 @@ export const SummaryPosterSlide: React.FC<SummaryPosterSlideProps> = ({
   isActive,
   hideAmounts,
   isCapturing,
+  onSwipeToPrevStory,
 }) => {
+  const { height: windowHeight } = useWindowDimensions();
+  const isCompactHeight = windowHeight < 740;
   const { notifyInteraction } = useRecapInteraction();
   const [selectedColor, setSelectedColor] = useState<SummaryPosterColorKey>('pink');
   const carouselIndex = useSharedValue(COLOR_KEYS.indexOf('pink'));
+  const panStartIndex = useSharedValue(COLOR_KEYS.indexOf('pink'));
 
   useEffect(() => {
     const targetIdx = COLOR_KEYS.indexOf(selectedColor);
@@ -234,6 +256,7 @@ export const SummaryPosterSlide: React.FC<SummaryPosterSlideProps> = ({
     ? '₦ •••••'
     : formatRecapCurrency(totalBooked, currency);
   const topStyleName = recap.styles.topStyles[0]?.name || 'Bespoke Couture';
+  const vipOrderCount = recap.clients.vipClient?.orderCount ?? 0;
   const vipName =
     recap.clients.vipClient?.fullName ||
     recap.clients.vipClient?.firstName ||
@@ -250,30 +273,71 @@ export const SummaryPosterSlide: React.FC<SummaryPosterSlideProps> = ({
     setSelectedColor(key);
   };
 
+  const cardPanGesture = Gesture.Pan()
+    .activeOffsetX([-8, 8])
+    .failOffsetY([-16, 16])
+    .onStart(() => {
+      panStartIndex.value = COLOR_KEYS.indexOf(selectedColor);
+      runOnJS(notifyInteraction)();
+    })
+    .onUpdate((event) => {
+      if (isCapturing) return;
+      const delta = -event.translationX / (CARD_WIDTH * 0.65);
+      const next = Math.max(
+        -0.35,
+        Math.min(COLOR_KEYS.length - 1 + 0.35, panStartIndex.value + delta)
+      );
+      carouselIndex.value = next;
+    })
+    .onEnd((event) => {
+      if (isCapturing) return;
+      if (
+        panStartIndex.value === 0 &&
+        (event.translationX > 60 || event.velocityX > 450) &&
+        onSwipeToPrevStory
+      ) {
+        carouselIndex.value = withTiming(0, { duration: 200 });
+        runOnJS(onSwipeToPrevStory)();
+        return;
+      }
+      const projected = carouselIndex.value + (-event.velocityX / SCREEN_WIDTH) * 0.2;
+      const targetIdx = Math.max(0, Math.min(COLOR_KEYS.length - 1, Math.round(projected)));
+      const nextKey = COLOR_KEYS[targetIdx];
+      carouselIndex.value = withTiming(targetIdx, {
+        duration: 300,
+        easing: Easing.bezier(0.22, 1, 0.36, 1),
+      });
+      runOnJS(handleSelectColor)(nextKey);
+    });
+
   return (
     <View style={styles.container}>
-      <Animated.View
-        key={isActive ? 'poster-stage-active' : 'poster-stage'}
-        entering={FadeInUp.delay(90).duration(460)}
-        style={styles.carouselStage}
-      >
-        {COLOR_KEYS.map((key, idx) => (
-          <CarouselPosterCard
-            key={key}
-            colorKey={key}
-            index={idx}
-            carouselIndex={carouselIndex}
-            isSelected={key === selectedColor}
-            isCapturing={isCapturing}
-            onSelect={handleSelectColor}
-            recap={recap}
-            formattedBooked={formattedBooked}
-            topStyleName={topStyleName}
-            vipName={vipName}
-            vipInitials={vipInitials}
-          />
-        ))}
-      </Animated.View>
+      <GestureDetector gesture={cardPanGesture}>
+        <Animated.View
+          key={isActive ? 'poster-stage-active' : 'poster-stage'}
+          entering={FadeInUp.delay(90).duration(460)}
+          style={[styles.carouselStage, isCompactHeight && styles.carouselStageCompact]}
+        >
+          {COLOR_KEYS.map((key, idx) => (
+            <CarouselPosterCard
+              key={key}
+              colorKey={key}
+              index={idx}
+              carouselIndex={carouselIndex}
+              isSelected={key === selectedColor}
+              isCapturing={isCapturing}
+              onSelect={handleSelectColor}
+              recap={recap}
+              formattedBooked={formattedBooked}
+              topStyleName={topStyleName}
+              vipName={vipName}
+              vipInitials={vipInitials}
+              vipOrderCount={vipOrderCount}
+              isCompactHeight={isCompactHeight}
+            />
+          ))}
+        </Animated.View>
+      </GestureDetector>
 
       {/* Color Theme Switcher Dots */}
       {!isCapturing && (
@@ -316,6 +380,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  carouselStageCompact: {
+    height: 396,
+  },
   posterCardWrap: {
     position: 'absolute',
     width: CARD_WIDTH,
@@ -339,6 +406,10 @@ const styles = StyleSheet.create({
   posterGradient: {
     padding: 18,
     gap: 16,
+  },
+  posterGradientCompact: {
+    padding: 14,
+    gap: 10,
   },
   cardTexture: {
     opacity: 0.16,
@@ -386,6 +457,10 @@ const styles = StyleSheet.create({
   statsList: {
     gap: 12,
     paddingVertical: 4,
+  },
+  statsListCompact: {
+    gap: 8,
+    paddingVertical: 2,
   },
   statRow: {
     gap: 1,

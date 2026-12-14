@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   Dimensions,
   Image,
   Platform,
@@ -11,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { router } from 'expo-router';
+import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
@@ -55,6 +57,7 @@ import { EmptyRecapCard } from './slides/EmptyRecapCard';
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const SLIDE_DURATION_MS = 6800;
 const APP_ICON = require('../../assets/app-icon.png');
+const RECAP_SOUNDTRACK = require('../../assets/sounds/166._One_Republic_-_Good_Life_(mp3.pm).mp3');
 
 interface RecapStoryPlayerProps {
   recap: YearlyRecapPayload;
@@ -66,26 +69,45 @@ function expandRecapSlides(rawSlides: RecapSlideId[], recap: YearlyRecapPayload)
   if (!recap.eligible) return ['intro'];
 
   const expanded: RecapSlideId[] = [];
+  const pushUnique = (slideId: RecapSlideId) => {
+    if (!expanded.includes(slideId)) {
+      expanded.push(slideId);
+    }
+  };
+
   for (const id of rawSlides) {
     if (id === 'intro') {
-      expanded.push('intro');
-      if (!rawSlides.includes('days_creating')) {
-        expanded.push('days_creating');
-      }
+      pushUnique('intro');
+      pushUnique('days_creating');
+      continue;
+    }
+
+    if (id === 'revenue' && recap.craft.ordersCreated >= 1 && !rawSlides.includes('peak_season')) {
+      pushUnique('revenue');
+      pushUnique('peak_season');
       continue;
     }
 
     if (id === 'vip_clients') {
-      if (!rawSlides.includes('new_clients')) {
-        expanded.push('new_clients');
-      }
-      if (recap.clients.vipClient) {
-        expanded.push('vip_clients');
-      }
+      pushUnique('new_clients');
+      pushUnique('vip_clients');
       continue;
     }
 
-    expanded.push(id);
+    pushUnique(id);
+  }
+
+  // Ensure core story-arc slides are present even on older cached snapshots
+  const tailSlides: RecapSlideId[] = ['new_clients', 'vip_clients', 'storefront_spotlight', 'persona_rank', 'summary_poster'];
+  const summaryIdx = expanded.indexOf('persona_rank');
+  if (summaryIdx === -1) {
+    for (const s of tailSlides) pushUnique(s);
+  } else {
+    for (const s of ['new_clients', 'vip_clients', 'storefront_spotlight'] as RecapSlideId[]) {
+      if (!expanded.includes(s)) {
+        expanded.splice(expanded.indexOf('persona_rank'), 0, s);
+      }
+    }
   }
 
   return expanded.length > 0 ? expanded : ['intro'];
@@ -102,7 +124,9 @@ export const RecapStoryPlayer: React.FC<RecapStoryPlayerProps> = ({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
+  const [isAppActive, setIsAppActive] = useState(AppState.currentState === 'active');
   const [isCapturing, setIsCapturing] = useState(false);
+  const audioPlayer = useAudioPlayer(RECAP_SOUNDTRACK);
   const [hideAmounts, setHideAmounts] = useState(false);
   const [showGestureHint, setShowGestureHint] = useState(true);
 
@@ -164,6 +188,38 @@ export const RecapStoryPlayer: React.FC<RecapStoryPlayerProps> = ({
       activeBarProgress.value = 0;
     }
   }, [currentIndex, goToSlide, activeBarProgress]);
+
+  useEffect(() => {
+    setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
+    audioPlayer.loop = true;
+    return () => {
+      try {
+        audioPlayer.pause();
+      } catch {
+        // Player may already be released on unmount
+      }
+    };
+  }, [audioPlayer]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      setIsAppActive(nextState === 'active');
+    });
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
+    try {
+      audioPlayer.muted = isMuted;
+      if (isMuted || isPaused || !isAppActive) {
+        audioPlayer.pause();
+      } else {
+        audioPlayer.play();
+      }
+    } catch {
+      // Ignore transient player state errors during mount/unmount
+    }
+  }, [audioPlayer, isMuted, isPaused, isAppActive]);
 
   useEffect(() => {
     if (!recap.eligible || isPaused || isCapturing || isFinalSlide) {
@@ -274,6 +330,7 @@ export const RecapStoryPlayer: React.FC<RecapStoryPlayerProps> = ({
     });
 
   const horizontalPan = Gesture.Pan()
+    .enabled(!isFinalSlide)
     .activeOffsetX([-18, 18])
     .failOffsetY([-15, 15])
     .onStart(() => {
@@ -386,6 +443,7 @@ export const RecapStoryPlayer: React.FC<RecapStoryPlayerProps> = ({
             hideAmounts={hideAmounts}
             onToggleHideAmounts={() => setHideAmounts((prev) => !prev)}
             isCapturing={isCapturing}
+            onSwipeToPrevStory={goPrev}
           />
         );
       default:
